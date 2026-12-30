@@ -1,16 +1,16 @@
 // ==UserScript==
 // @name         Chat01 发现页模型筛选器
 // @namespace    https://chat01.ai/
-// @version      1.1.1
-// @description  在 Chat01 发现页按模型筛选公开问答卡片，支持多选和动态加载。
+// @version      1.1.2
+// @description  在 Chat01 发现页按模型筛选公开问答卡片，兼容 SPA 站内跳转。
 // @author       Codex
 // @homepageURL  https://github.com/zhishanqiongli/chat01-model-filter
 // @supportURL   https://github.com/zhishanqiongli/chat01-model-filter/issues
 // @downloadURL  https://raw.githubusercontent.com/zhishanqiongli/chat01-model-filter/main/chat01-model-filter.user.js
 // @updateURL    https://raw.githubusercontent.com/zhishanqiongli/chat01-model-filter/main/chat01-model-filter.user.js
 // @license      MIT
-// @match        https://chat01.ai/*/discover*
-// @match        https://www.chat01.ai/*/discover*
+// @match        https://chat01.ai/*
+// @match        https://www.chat01.ai/*
 // @run-at       document-idle
 // @grant        GM_addStyle
 // ==/UserScript==
@@ -22,6 +22,7 @@
   const HIDDEN_CLASS = 'chat01-model-filter-hidden';
   const STORAGE_KEY = 'chat01:model-filter:v1';
   const CARD_LINK_SELECTOR = 'main a[href*="/chat/"]';
+  const DISCOVER_PATH = /^\/(?:[^/]+\/)?discover\/?$/;
 
   GM_addStyle(`
     .${HIDDEN_CLASS} {
@@ -334,7 +335,7 @@
   function refresh() {
     refreshQueued = false;
 
-    if (!/^\/[^/]+\/discover\/?$/.test(location.pathname)) {
+    if (!DISCOVER_PATH.test(location.pathname)) {
       document.querySelectorAll(`.${HIDDEN_CLASS}`).forEach((element) => {
         element.classList.remove(HIDDEN_CLASS);
       });
@@ -381,5 +382,10 @@
   });
 
   observer.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('popstate', queueRefresh);
+  window.addEventListener('hashchange', queueRefresh);
+  window.addEventListener('pageshow', queueRefresh);
+  window.navigation?.addEventListener('currententrychange', queueRefresh);
+  window.navigation?.addEventListener('navigatesuccess', queueRefresh);
   refresh();
 })();
