@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Chat01 发现页模型筛选器
 // @namespace    https://chat01.ai/
-// @version      1.1.0
-// @description  在 Chat01 发现页按模型筛选公开问答卡片，支持多选、动态加载与页面重新渲染。
+// @version      1.1.1
+// @description  在 Chat01 发现页按模型筛选公开问答卡片，支持多选和动态加载。
 // @author       Codex
 // @homepageURL  https://github.com/zhishanqiongli/chat01-model-filter
 // @supportURL   https://github.com/zhishanqiongli/chat01-model-filter/issues
@@ -10,11 +10,8 @@
 // @updateURL    https://raw.githubusercontent.com/zhishanqiongli/chat01-model-filter/main/chat01-model-filter.user.js
 // @license      MIT
 // @match        https://chat01.ai/*/discover*
-// @match        https://chat01.ai/discover*
 // @match        https://www.chat01.ai/*/discover*
-// @match        https://www.chat01.ai/discover*
 // @run-at       document-idle
-// @noframes
 // @grant        GM_addStyle
 // ==/UserScript==
 
@@ -25,11 +22,6 @@
   const HIDDEN_CLASS = 'chat01-model-filter-hidden';
   const STORAGE_KEY = 'chat01:model-filter:v1';
   const CARD_LINK_SELECTOR = 'main a[href*="/chat/"]';
-  const DISCOVER_PATH = /^\/(?:[^/]+\/)?discover\/?$/;
-  const MODEL_COLLATOR = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
 
   GM_addStyle(`
     .${HIDDEN_CLASS} {
@@ -39,8 +31,6 @@
 
   const state = loadState();
   let refreshQueued = false;
-  let renderedHost = null;
-  let panelSignature = '';
 
   function loadState() {
     try {
@@ -94,28 +84,9 @@
   }
 
   function getCardWrapper(link, grid) {
-    let node = link;
-    while (node.parentElement && node.parentElement !== grid) {
-      node = node.parentElement;
-    }
-    return node.parentElement === grid ? node : link;
-  }
-
-  function findGrid(links) {
-    for (const link of links) {
-      let candidate = link.parentElement;
-
-      while (candidate && candidate !== document.body) {
-        const occupiedChildren = [...candidate.children].filter((child) => {
-          return child.matches(CARD_LINK_SELECTOR) || Boolean(child.querySelector(CARD_LINK_SELECTOR));
-        });
-
-        if (occupiedChildren.length > 1) return candidate;
-        candidate = candidate.parentElement;
-      }
-    }
-
-    return links[0].parentElement?.parentElement || links[0].parentElement;
+    if (link.parentElement?.parentElement === grid) return link.parentElement;
+    if (link.parentElement === grid) return link;
+    return link.closest(':scope > *') || link;
   }
 
   function collectCards() {
@@ -125,7 +96,11 @@
 
     if (!links.length) return { cards: [], grid: null };
 
-    const grid = findGrid(links);
+    const possibleGrid = links[0].parentElement?.parentElement;
+    const grid =
+      possibleGrid && links.every((link) => possibleGrid.contains(link))
+        ? possibleGrid
+        : links[0].parentElement;
 
     const cards = links.map((link) => ({
       link,
@@ -311,16 +286,9 @@
     const root = host.shadowRoot;
     const summary = root.querySelector('.summary');
     const models = root.querySelector('.models');
-    const sortedModels = [...modelCounts.keys()].sort(MODEL_COLLATOR.compare);
-    const signature = JSON.stringify([visibleCount, totalCount, sortedModels.map((model) => [
-      model,
-      modelCounts.get(model),
-      isEnabled(model),
-    ])]);
-
-    if (host === renderedHost && signature === panelSignature) return;
-    renderedHost = host;
-    panelSignature = signature;
+    const sortedModels = [...modelCounts.keys()].sort(
+      new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare,
+    );
 
     summary.textContent = `显示 ${visibleCount} / ${totalCount}`;
     models.replaceChildren();
@@ -366,12 +334,11 @@
   function refresh() {
     refreshQueued = false;
 
-    if (!DISCOVER_PATH.test(location.pathname)) {
+    if (!/^\/[^/]+\/discover\/?$/.test(location.pathname)) {
       document.querySelectorAll(`.${HIDDEN_CLASS}`).forEach((element) => {
         element.classList.remove(HIDDEN_CLASS);
       });
       document.getElementById(PANEL_ID)?.remove();
-      observer.takeRecords();
       return;
     }
 
@@ -394,7 +361,6 @@
     }
 
     updatePanel(host, modelCounts, visibleCount, cards.length);
-    observer.takeRecords();
   }
 
   function queueRefresh() {
@@ -403,46 +369,17 @@
     requestAnimationFrame(refresh);
   }
 
-  function nodeContainsCard(node) {
-    return (
-      node instanceof Element &&
-      (node.matches(CARD_LINK_SELECTOR) || Boolean(node.querySelector(CARD_LINK_SELECTOR)))
-    );
-  }
-
-  function mutationAffectsCards(mutation) {
-    if (mutation.type === 'attributes') {
-      const target = mutation.target;
-      if (!(target instanceof Element)) return false;
-      if (mutation.attributeName === 'href') return target.matches('main a[href]');
-      return nodeContainsCard(target);
-    }
-
-    if (mutation.type === 'characterData') {
-      return Boolean(mutation.target.parentElement?.closest(CARD_LINK_SELECTOR));
-    }
-
-    if (mutation.target instanceof Element && mutation.target.closest(CARD_LINK_SELECTOR)) {
-      return true;
-    }
-
-    return [...mutation.addedNodes, ...mutation.removedNodes].some(nodeContainsCard);
-  }
-
   const observer = new MutationObserver((mutations) => {
-    const pageCardsChanged = mutations.some(mutationAffectsCards);
+    const pageCardsChanged = mutations.some((mutation) => {
+      return [...mutation.addedNodes, ...mutation.removedNodes].some((node) => {
+        if (!(node instanceof Element)) return false;
+        return node.matches(CARD_LINK_SELECTOR) || Boolean(node.querySelector(CARD_LINK_SELECTOR));
+      });
+    });
 
     if (pageCardsChanged) queueRefresh();
   });
 
-  observer.observe(document.body, {
-    attributes: true,
-    attributeFilter: ['class', 'data-chat01-model', 'href'],
-    characterData: true,
-    childList: true,
-    subtree: true,
-  });
-  window.addEventListener('popstate', queueRefresh);
-  window.addEventListener('pageshow', queueRefresh);
+  observer.observe(document.body, { childList: true, subtree: true });
   refresh();
 })();
