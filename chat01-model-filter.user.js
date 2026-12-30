@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Chat01 发现页模型筛选器
 // @namespace    https://chat01.ai/
-// @version      1.1.2
+// @version      1.1.3
 // @description  在 Chat01 发现页按模型筛选公开问答卡片，兼容 SPA 站内跳转。
 // @author       Codex
-// @homepageURL  https://github.com/zhishanqiongli/chat01-model-filter
-// @supportURL   https://github.com/zhishanqiongli/chat01-model-filter/issues
-// @downloadURL  https://raw.githubusercontent.com/zhishanqiongli/chat01-model-filter/main/chat01-model-filter.user.js
-// @updateURL    https://raw.githubusercontent.com/zhishanqiongli/chat01-model-filter/main/chat01-model-filter.user.js
+// @homepageURL  https://github.com/zhishanqiongli/userscripts/tree/main/scripts/chat01-model-filter
+// @supportURL   https://github.com/zhishanqiongli/userscripts/issues
+// @downloadURL  https://raw.githubusercontent.com/zhishanqiongli/userscripts/main/scripts/chat01-model-filter/chat01-model-filter.user.js
+// @updateURL    https://raw.githubusercontent.com/zhishanqiongli/userscripts/main/scripts/chat01-model-filter/chat01-model-filter.user.js
 // @license      MIT
 // @match        https://chat01.ai/*
 // @match        https://www.chat01.ai/*
